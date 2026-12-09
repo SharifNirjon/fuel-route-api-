@@ -1,0 +1,14 @@
+# Virtual environment
+.venv/
+
+# Python bytecode cache
+__pycache__/
+
+# Local SQLite database
+db.sqlite3
+
+# Local environment variables / secrets
+.env
+
+# macOS Finder metadata
+.DS_Store
