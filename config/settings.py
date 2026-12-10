@@ -145,3 +145,22 @@ OSRM_BASE_URL = os.environ.get('OSRM_BASE_URL', 'https://router.project-osrm.org
 OSRM_TIMEOUT_SECONDS = float(os.environ.get('OSRM_TIMEOUT_SECONDS', '10'))
 # The public OSRM server rejects requests without a real User-Agent.
 ROUTING_USER_AGENT = os.environ.get('ROUTING_USER_AGENT', 'fuel-route-assessment/1.0')
+
+
+# Trip plans are cached in process memory for an hour, so a repeated trip
+# makes no routing call.
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+        'TIMEOUT': 60 * 60,
+    },
+}
+
+
+# Public demo API: JSON only, no login or permission checks.
+REST_FRAMEWORK = {
+    'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'],
+    'DEFAULT_AUTHENTICATION_CLASSES': [],
+    'DEFAULT_PERMISSION_CLASSES': [],
+    'EXCEPTION_HANDLER': 'routing.views.api_exception_handler',
+}
