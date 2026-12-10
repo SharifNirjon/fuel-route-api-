@@ -1,0 +1,156 @@
+{
+  "info": {
+    "name": "Fuel Route API",
+    "description": "Checks for POST/GET /api/v1/route/. Run the requests in order against a freshly started server (python manage.py runserver), so the first two trips are not already cached.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {"key": "base_url", "value": "http://127.0.0.1:8000"}
+  ],
+  "item": [
+    {
+      "name": "a. Short trip (Dallas to Houston)",
+      "request": {
+        "description": "A trip under one tankful: one routing call, gallons equal distance / 10, stop costs add up to the total.",
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\"start\": \"Dallas, TX\", \"finish\": \"Houston, TX\"}", "options": {"raw": {"language": "json"}}},
+        "url": {"raw": "{{base_url}}/api/v1/route/", "host": ["{{base_url}}"], "path": ["api", "v1", "route", ""]}
+      },
+      "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+        "const body = pm.response.json();",
+        "pm.test('status is 200', () => pm.response.to.have.status(200));",
+        "pm.test('response time under 8000 ms', () => pm.expect(pm.response.responseTime).to.be.below(8000));",
+        "pm.test('total_gallons is distance_miles / 10 (within 0.2)', () => {",
+        "    pm.expect(Math.abs(parseFloat(body.total_gallons) - body.distance_miles / 10)).to.be.at.most(0.2);",
+        "});",
+        "pm.test('stop costs add up to total_fuel_cost_usd (within 0.05)', () => {",
+        "    const sum = body.fuel_stops.reduce((total, stop) => total + parseFloat(stop.cost_usd), 0);",
+        "    pm.expect(Math.abs(sum - parseFloat(body.total_fuel_cost_usd))).to.be.at.most(0.05);",
+        "});",
+        "pm.test('one routing call', () => pm.expect(body.meta.routing_calls).to.eql(1));"
+      ]}}]
+    },
+    {
+      "name": "b. Long trip (New York to Los Angeles)",
+      "request": {
+        "description": "A coast-to-coast trip: several fuel stops, totals consistent, and a map_url. Saves the total for request d.",
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\"start\": \"New York, NY\", \"finish\": \"Los Angeles, CA\"}", "options": {"raw": {"language": "json"}}},
+        "url": {"raw": "{{base_url}}/api/v1/route/", "host": ["{{base_url}}"], "path": ["api", "v1", "route", ""]}
+      },
+      "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+        "const body = pm.response.json();",
+        "pm.test('status is 200', () => pm.response.to.have.status(200));",
+        "pm.test('response time under 8000 ms', () => pm.expect(pm.response.responseTime).to.be.below(8000));",
+        "pm.test('total_gallons is distance_miles / 10 (within 0.2)', () => {",
+        "    pm.expect(Math.abs(parseFloat(body.total_gallons) - body.distance_miles / 10)).to.be.at.most(0.2);",
+        "});",
+        "pm.test('stop costs add up to total_fuel_cost_usd (within 0.05)', () => {",
+        "    const sum = body.fuel_stops.reduce((total, stop) => total + parseFloat(stop.cost_usd), 0);",
+        "    pm.expect(Math.abs(sum - parseFloat(body.total_fuel_cost_usd))).to.be.at.most(0.05);",
+        "});",
+        "pm.test('one routing call', () => pm.expect(body.meta.routing_calls).to.eql(1));",
+        "pm.test('at least 2 fuel stops', () => pm.expect(body.fuel_stops.length).to.be.at.least(2));",
+        "pm.test('has a map_url', () => pm.expect(body.map_url).to.match(/\\/map\\/[0-9a-f]{16}\\/$/));",
+        "pm.collectionVariables.set('long_trip_cost', body.total_fuel_cost_usd);"
+      ]}}]
+    },
+    {
+      "name": "c. Long trip again (served from cache)",
+      "request": {
+        "description": "The same trip a second time: answered from the cache with no routing call, in well under 100 ms.",
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\"start\": \"New York, NY\", \"finish\": \"Los Angeles, CA\"}", "options": {"raw": {"language": "json"}}},
+        "url": {"raw": "{{base_url}}/api/v1/route/", "host": ["{{base_url}}"], "path": ["api", "v1", "route", ""]}
+      },
+      "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+        "const body = pm.response.json();",
+        "pm.test('status is 200', () => pm.response.to.have.status(200));",
+        "pm.test('served from cache', () => pm.expect(body.meta.cached).to.eql(true));",
+        "pm.test('no routing call', () => pm.expect(body.meta.routing_calls).to.eql(0));",
+        "pm.test('elapsed_ms under 100', () => pm.expect(body.meta.elapsed_ms).to.be.below(100));"
+      ]}}]
+    },
+    {
+      "name": "d. Long trip with GET and query parameters",
+      "request": {
+        "description": "The browser-friendly form of the same trip. It shares the cache entry with POST, so it returns the same total as request b.",
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/route/?start=New York, NY&finish=Los Angeles, CA",
+          "host": ["{{base_url}}"],
+          "path": ["api", "v1", "route", ""],
+          "query": [{"key": "start", "value": "New York, NY"}, {"key": "finish", "value": "Los Angeles, CA"}]
+        }
+      },
+      "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+        "const body = pm.response.json();",
+        "pm.test('status is 200', () => pm.response.to.have.status(200));",
+        "pm.test('same total as the POST in request b', () => {",
+        "    pm.expect(body.total_fuel_cost_usd).to.eql(pm.collectionVariables.get('long_trip_cost'));",
+        "});",
+        "pm.test('shares the cache entry with POST', () => pm.expect(body.meta.cached).to.eql(true));"
+      ]}}]
+    },
+    {
+      "name": "e. Missing finish (400)",
+      "request": {
+        "description": "A required field is missing: 400 with error code invalid_input.",
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\"start\": \"Dallas, TX\"}", "options": {"raw": {"language": "json"}}},
+        "url": {"raw": "{{base_url}}/api/v1/route/", "host": ["{{base_url}}"], "path": ["api", "v1", "route", ""]}
+      },
+      "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+        "pm.test('status is 400', () => pm.response.to.have.status(400));",
+        "pm.test('error code is invalid_input', () => pm.expect(pm.response.json().error.code).to.eql('invalid_input'));"
+      ]}}]
+    },
+    {
+      "name": "f. Unknown city (404)",
+      "request": {
+        "description": "A well-formed city that does not exist: 404 with error code place_not_found.",
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\"start\": \"Atlantis, TX\", \"finish\": \"Houston, TX\"}", "options": {"raw": {"language": "json"}}},
+        "url": {"raw": "{{base_url}}/api/v1/route/", "host": ["{{base_url}}"], "path": ["api", "v1", "route", ""]}
+      },
+      "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+        "pm.test('status is 404', () => pm.response.to.have.status(404));",
+        "pm.test('error code is place_not_found', () => pm.expect(pm.response.json().error.code).to.eql('place_not_found'));"
+      ]}}]
+    },
+    {
+      "name": "g. Non-US place (404)",
+      "request": {
+        "description": "Only US places are loaded, so a Canadian city is not found.",
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\"start\": \"Toronto, ON\", \"finish\": \"Boston, MA\"}", "options": {"raw": {"language": "json"}}},
+        "url": {"raw": "{{base_url}}/api/v1/route/", "host": ["{{base_url}}"], "path": ["api", "v1", "route", ""]}
+      },
+      "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+        "pm.test('status is 404', () => pm.response.to.have.status(404));",
+        "pm.test('error code is place_not_found', () => pm.expect(pm.response.json().error.code).to.eql('place_not_found'));"
+      ]}}]
+    },
+    {
+      "name": "h. Same start and finish (400)",
+      "request": {
+        "description": "Start and finish name the same place (in different spelling): 400 with error code invalid_input.",
+        "method": "POST",
+        "header": [{"key": "Content-Type", "value": "application/json"}],
+        "body": {"mode": "raw", "raw": "{\"start\": \"Dallas, TX\", \"finish\": \"dallas, tx\"}", "options": {"raw": {"language": "json"}}},
+        "url": {"raw": "{{base_url}}/api/v1/route/", "host": ["{{base_url}}"], "path": ["api", "v1", "route", ""]}
+      },
+      "event": [{"listen": "test", "script": {"type": "text/javascript", "exec": [
+        "pm.test('status is 400', () => pm.response.to.have.status(400));",
+        "pm.test('error code is invalid_input', () => pm.expect(pm.response.json().error.code).to.eql('invalid_input'));"
+      ]}}]
+    }
+  ]
+}
