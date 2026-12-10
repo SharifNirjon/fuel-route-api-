@@ -14,6 +14,8 @@ class Place(models.Model):
     longitude = models.FloatField()
 
     class Meta:
+        """Sort places by state, then name; one place per name key and state."""
+
         ordering = ["state", "name"]
         # The unique constraint also gives the (name_key, state) lookup an index.
         constraints = [
@@ -41,6 +43,8 @@ class Station(models.Model):
     longitude = models.FloatField(null=True, blank=True)
 
     class Meta:
+        """Sort stations by state, city and name; index state for route searches."""
+
         ordering = ["state", "city", "name"]
         indexes = [models.Index(fields=["state"])]
 
