@@ -42,3 +42,8 @@ class FindPlaceTests(TestCase):
         """A well-formed city that was never imported is reported as not found."""
         with self.assertRaises(PlaceNotFound):
             find_place("Atlantis, NY")
+
+    def test_non_us_place_is_not_found(self) -> None:
+        """A Canadian city has the right form but only US places are imported."""
+        with self.assertRaises(PlaceNotFound):
+            find_place("Toronto, ON")

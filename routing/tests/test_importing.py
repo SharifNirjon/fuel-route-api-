@@ -88,6 +88,14 @@ class CleaningTests(SimpleTestCase):
         self.assertIsNone(stations[0]["latitude"])
         self.assertIsNone(stations[0]["longitude"])
 
+    def test_non_us_places_are_skipped(self) -> None:
+        """Census rows outside the 50 states and DC (here Puerto Rico) are not loaded."""
+        places = parse_places([
+            {"USPS": "PR", "NAME": "Ponce", "INTPTLAT": "18.0", "INTPTLONG": "-66.6"},
+            {"USPS": "TX", "NAME": "Dallas city", "INTPTLAT": "32.8", "INTPTLONG": "-96.8"},
+        ])
+        self.assertEqual([place["state"] for place in places], ["TX"])
+
 
 class LoadStationsCommandTests(TestCase):
     """Tests for the load_stations management command."""
