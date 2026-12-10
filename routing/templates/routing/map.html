@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trip map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; color: #222; }
+    #map { height: 70vh; width: 100%; }
+    main { max-width: 960px; margin: 0 auto; padding: 1rem; }
+    .totals { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; padding: 0; list-style: none; }
+    .table-wrap { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+    th, td { padding: 0.4rem 0.6rem; border-bottom: 1px solid #ddd; text-align: left; }
+    td.num, th.num { text-align: right; }
+    /* Leaflet sizes the icon from iconSize (28px); border-box keeps the number centred. */
+    .stop-icon {
+      box-sizing: border-box; border-radius: 50%; background: #1565c0; color: #fff;
+      border: 2px solid #fff; font: bold 12px/24px sans-serif; text-align: center;
+      box-shadow: 0 0 3px rgba(0, 0, 0, 0.5);
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <main>
+    <h1>Trip summary</h1>
+    <ul class="totals">
+      <li>Distance: <strong>{{ plan.distance_miles }} miles</strong></li>
+      <li>Fuel: <strong>{{ plan.total_gallons }} gallons</strong></li>
+      <li>Fuel cost: <strong>${{ plan.total_fuel_cost_usd }}</strong></li>
+    </ul>
+    <h2>Fuel stops</h2>
+    <div class="table-wrap">
+      <table id="stops">
+        <thead>
+          <tr>
+            <th>#</th><th>Station</th><th>City</th><th class="num">Mile</th>
+            <th class="num">Price/gal</th><th class="num">Gallons</th><th class="num">Cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for stop in plan.fuel_stops %}
+            <tr>
+              <td>{{ forloop.counter }}</td>
+              <td>{{ stop.name }}</td>
+              <td>{{ stop.city }}, {{ stop.state }}</td>
+              <td class="num">{{ stop.mile_marker }}</td>
+              <td class="num">${{ stop.price_per_gallon }}</td>
+              <td class="num">{{ stop.gallons }}</td>
+              <td class="num">${{ stop.cost_usd }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  {{ plan|json_script:"trip-data" }}
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const trip = JSON.parse(document.getElementById("trip-data").textContent);
+    const map = L.map("map");
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors",
+    }).addTo(map);
+
+    // GeoJSON stores [longitude, latitude]; Leaflet wants [latitude, longitude].
+    const line = trip.route_geojson.coordinates.map(([lon, lat]) => [lat, lon]);
+    const route = L.polyline(line, { color: "#1565c0", weight: 4 }).addTo(map);
+
+    const endpoint = { radius: 8, weight: 2, color: "#fff", fillOpacity: 1 };
+    L.circleMarker(line[0], { ...endpoint, fillColor: "#2e7d32" }).addTo(map);
+    L.circleMarker(line[line.length - 1], { ...endpoint, fillColor: "#c62828" }).addTo(map);
+
+    // Popup text goes in with textContent, so station names can never run as HTML.
+    function popupFor(stop) {
+      const box = document.createElement("div");
+      const lines = [
+        stop.name,
+        `${stop.city}, ${stop.state}`,
+        `$${stop.price_per_gallon} per gallon`,
+        `${stop.gallons} gallons, $${stop.cost_usd}`,
+      ];
+      for (const text of lines) {
+        const row = document.createElement("div");
+        row.textContent = text;
+        box.appendChild(row);
+      }
+      return box;
+    }
+
+    trip.fuel_stops.forEach((stop, index) => {
+      const icon = L.divIcon({ className: "stop-icon", html: String(index + 1), iconSize: [28, 28] });
+      L.marker([stop.lat, stop.lon], { icon }).bindPopup(popupFor(stop)).addTo(map);
+    });
+
+    map.fitBounds(route.getBounds(), { padding: [20, 20] });
+  </script>
+</body>
+</html>

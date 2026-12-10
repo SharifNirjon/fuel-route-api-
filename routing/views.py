@@ -4,6 +4,8 @@ import hashlib
 import time
 
 from django.core.cache import cache
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import render
 from rest_framework.decorators import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -87,7 +89,6 @@ def plan_route(request: Request) -> Response:
     # meta describes this request, so it is added after the cache, never stored in it.
     return Response({
         **plan,
-        # The map page arrives in the next step; until then this URL returns 404.
         "map_url": request.build_absolute_uri(f"/map/{trip_id}/"),
         "meta": {
             "routing_calls": 0 if cached else 1,
@@ -95,3 +96,12 @@ def plan_route(request: Request) -> Response:
             "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
         },
     })
+
+
+def trip_map(request: HttpRequest, trip_id: str) -> HttpResponse:
+    """Show a planned trip on a map, read from the cache the API filled."""
+    # Reading the cache only keeps this page free: it never makes a routing call.
+    plan = cache.get(trip_id)
+    if plan is None:
+        return render(request, "routing/map_expired.html", status=404)
+    return render(request, "routing/map.html", {"plan": plan})
