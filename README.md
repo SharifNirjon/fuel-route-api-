@@ -15,6 +15,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
+python manage.py load_stations
 python manage.py runserver
 ```
 
@@ -25,10 +26,26 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python manage.py migrate
+python manage.py load_stations
 python manage.py runserver
 ```
 
-The server runs at http://127.0.0.1:8000/.
+`load_stations` imports the fuel stations and US places from `data/` (a few seconds). Without it, every city returns 404.
+
+The server runs at http://127.0.0.1:8000/. Try a trip on macOS / Linux:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/route/ -H "Content-Type: application/json" -d '{"start": "Dallas, TX", "finish": "Houston, TX"}'
+```
+
+or on Windows (PowerShell):
+
+```powershell
+$body = @{ start = "Dallas, TX"; finish = "Houston, TX" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/v1/route/ -ContentType "application/json" -Body $body
+```
+
+Or open http://127.0.0.1:8000/api/v1/route/?start=Dallas,%20TX&finish=Houston,%20TX in a browser.
 
 ## Environment variables
 
@@ -39,4 +56,9 @@ The server runs at http://127.0.0.1:8000/.
 
 ## Data
 
-Put the fuel price CSV in the `data/` folder.
+Both input files are included in `data/`:
+
+- `fuel-prices-for-be-assessment.csv`: the fuel stations and their prices.
+- `2026_Gaz_place_national.txt`: the US Census Gazetteer list of places, used to give each station and each city its coordinates.
+
+Running `python manage.py load_stations` again is safe: it updates the same rows instead of adding duplicates.
