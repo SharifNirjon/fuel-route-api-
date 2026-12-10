@@ -1,4 +1,4 @@
-"""Tests for the OSRM routing client; requests.get is always mocked, never real."""
+"""Tests for the OSRM routing client; the HTTP session is always mocked, never real."""
 
 from unittest import mock
 
@@ -27,7 +27,7 @@ def fake_response(status: int, body: object) -> mock.Mock:
     return mock.Mock(status_code=status, json=mock.Mock(return_value=body))
 
 
-@mock.patch("routing.services.routing_client.requests.get")
+@mock.patch("routing.services.routing_client.SESSION.get")
 class GetRouteTests(SimpleTestCase):
     """Tests for get_route with every network call faked."""
 

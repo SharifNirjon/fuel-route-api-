@@ -2,6 +2,7 @@
 
 import random
 from decimal import Decimal
+from math import cos, radians, sin
 
 from django.test import SimpleTestCase, TestCase
 
@@ -17,6 +18,7 @@ from routing.services.stations import (
     distance_to_segment,
     load_points,
     stations_for_route,
+    thin_route,
 )
 
 RANDOM_SEED = 7
@@ -92,6 +94,50 @@ class CorridorStationsTests(SimpleTestCase):
         self.assertEqual(found.keys(), expected.keys())
         for pk, mile in expected.items():
             self.assertAlmostEqual(found[pk], mile, delta=0.001)
+
+
+def smooth_random_route(rng: random.Random, steps: int, step_miles: float) -> list:
+    """Return a dense, gently curving (lon, lat) line, like a highway from OSRM."""
+    lon, lat, heading = -100.0, 40.0, 0.0
+    route = [(lon, lat)]
+    for _ in range(steps):
+        heading += rng.uniform(-0.03, 0.03)
+        lon += step_miles * cos(heading) / (MILES_PER_DEGREE * cos(radians(lat)))
+        lat += step_miles * sin(heading) / MILES_PER_DEGREE
+        route.append((lon, lat))
+    return route
+
+
+class ThinRouteTests(SimpleTestCase):
+    """Tests for thinning a dense route line before the corridor search."""
+
+    def test_keeps_both_ends_and_reduces_a_dense_line(self) -> None:
+        """A point every 0.05 miles becomes about one every half mile, ends kept."""
+        dense = smooth_random_route(random.Random(RANDOM_SEED), 2000, 0.05)
+        thinned = thin_route(dense)
+        self.assertEqual((thinned[0], thinned[-1]), (dense[0], dense[-1]))
+        self.assertLess(len(thinned), len(dense) / 8)
+
+    def test_thinning_does_not_change_the_corridor(self) -> None:
+        """Same stations as the full line, apart from ones within 0.1 miles of the edge."""
+        rng = random.Random(RANDOM_SEED)
+        dense = smooth_random_route(rng, 3000, 0.05)
+        lons, lats = [lon for lon, _ in dense], [lat for _, lat in dense]
+        points = [
+            point(pk, rng.uniform(min(lats) - 0.25, max(lats) + 0.25),
+                  rng.uniform(min(lons) - 0.25, max(lons) + 0.25))
+            for pk in range(500)
+        ]
+
+        def pks(coords: list, corridor: float) -> set[int]:
+            """Return the ids of stations within the corridor of a line."""
+            return {station.pk for station, _ in corridor_stations(points, coords, corridor)}
+
+        surely_inside, maybe_inside = pks(dense, 9.9), pks(dense, 10.1)
+        thinned = pks(thin_route(dense), 10)
+        self.assertGreater(len(surely_inside), 30)  # The data must exercise the corridor.
+        self.assertLessEqual(surely_inside, thinned)
+        self.assertLessEqual(thinned, maybe_inside)
 
 
 class StationsForRouteTests(TestCase):

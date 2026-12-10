@@ -12,6 +12,9 @@ from django.conf import settings
 from routing.models import Place
 
 METRES_PER_MILE = 1609.344
+# One session per process keeps the HTTPS connection open between trips, so
+# later calls skip the connection and TLS handshake.
+SESSION = requests.Session()
 
 
 @dataclass(frozen=True)
@@ -43,7 +46,7 @@ def request_route(start: Place, finish: Place) -> requests.Response:
     # OSRM wants longitude before latitude.
     points = f"{start.longitude},{start.latitude};{finish.longitude},{finish.latitude}"
     try:
-        return requests.get(
+        return SESSION.get(
             f"{settings.OSRM_BASE_URL}/route/v1/driving/{points}",
             params={"overview": "full", "geometries": "geojson"},
             headers={"User-Agent": settings.ROUTING_USER_AGENT},
